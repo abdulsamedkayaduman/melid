@@ -95,6 +95,7 @@ contextBridge.exposeInMainWorld('api', {
     onEdit: on('edit:event'),
   },
   localShells: inv('local:shells'),
+  proxyTest: inv('proxy:test'),
   local: {
     list: inv('local:list'),
     mkdir: inv('local:mkdir'),

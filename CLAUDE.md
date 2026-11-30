@@ -85,6 +85,12 @@ src/main/usage.js        Kullanım sayıları (usage.json, günlük bağlantı/a
 src/main/termlog.js      Oturum kaydı: TermLogger (oturum adına göre klasör, dosya başına kabuk) + parçalı ANSI temizleyici
 src/main/keys.js         ~/.ssh anahtarlarını listeleme, ssh2 utils ile anahtar üretme (OpenSSH biçimi)
 src/main/socks.js        -D için minimal SOCKS5 (CONNECT, kimlik doğrulamasız)
+src/main/proxy.js        Çıkış proxy'si: proxyConnect() HTTP CONNECT / SOCKS5 (kullanıcı/parola) / SOCKS4a -> ssh2 cfg.sock.
+                         main.js resolveProxy(): oturum proxyMode ('' genel | 'none' | 'custom') > settings.proxy
+                         ('system' = Electron resolveProxy); yalnız zincirin ilk halkası. Eşitleme/güncelleme proxy varken
+                         net.fetch + session.setProxy. Proxy ayarları ve parolası cihaza özgü (LOCAL_SETTINGS / LOCAL_SESSION_FIELDS).
+                         Android: JSch ProxyHTTP/SOCKS5/SOCKS4 (SshCore.makeProxy), Host.proxyFor, SyncCore.httpProxy.
+                         Test: test/proxy.test.js + test/proxy-servers.js (coretest de kullanır)
 src/main/store.js        sessions.json / settings.json / known_hosts.json (~/.config/Melid).
                          Parola alanları safeStorage ile şifreli; renderer'a sırlar gitmez, sadece has_password bayrağı.
                          Opsiyonel ana parola: setMasterPassword/unlock/lock (AES-256-GCM + PBKDF2-SHA512, açılışta unlock);

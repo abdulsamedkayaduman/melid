@@ -1,5 +1,6 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, safeStorage, nativeTheme, nativeImage, powerMonitor, Notification, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, safeStorage, nativeTheme, nativeImage, powerMonitor, Notification, Menu, net: enet, session: esession } = require('electron');
+const { validProxy, parsePac, proxyConnect, describe: describeProxy } = require('./proxy');
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -164,6 +165,38 @@ function resolveKey(s) {
 }
 
 const logger = new TermLogger();
+// ---------- Proxy ----------
+// SSH: oturumun proxyMode'u ('' genel ayar | 'none' | 'custom' + session.proxy) ya da genel ayar (settings.proxy:
+// { type: 'none'|'system'|'http'|'socks5'|'socks4', host, port, username } + şifreli proxyPassword). 'system': işletim
+// sisteminin proxy'si (Electron resolveProxy). Jump zincirinde ilk halkanın ayarı geçerli. Hepsi cihaza özgü.
+async function resolveProxy(s) {
+  if (!s) return null;
+  if (s.proxyMode === 'none') return null;
+  if (s.proxyMode === 'custom') return validProxy(s.proxy) ? { ...s.proxy, port: Number(s.proxy.port), password: s.proxyPassword || '' } : null;
+  const g = store.settings.proxy || {};
+  if (g.type === 'system') {
+    try { return parsePac(await esession.defaultSession.resolveProxy(`https://${s.host}:${Number(s.port) || 22}`)); } catch { return null; }
+  }
+  return validProxy(g) ? { ...g, port: Number(g.port), password: store.proxyPassword() } : null;
+}
+const proxyActive = () => { const t = (store && store.settings.proxy || {}).type; return !!t && t !== 'none'; };
+// Hesap eşitlemesi ve güncelleme: proxy ayarlıysa Chromium ağ katmanı (net.fetch, aşağıdaki setProxy), değilse Node fetch
+const proxiedFetch = (url, opts) => (proxyActive() ? enet.fetch(url, opts) : fetch(url, opts));
+function applyHttpProxy() {
+  const g = store.settings.proxy || {};
+  let cfg = { mode: 'direct' };
+  if (g.type === 'system') cfg = { mode: 'system' };
+  else if (validProxy(g)) cfg = { mode: 'fixed_servers', proxyRules: `${g.type}://${g.host.includes(':') ? `[${g.host}]` : g.host}:${Number(g.port)}`, proxyBypassRules: '<local>' };
+  esession.defaultSession.setProxy(cfg).catch(() => {});
+}
+// HTTP proxy kimlik doğrulaması (eşitleme / güncelleme isteklerinde)
+app.on('login', (event, _wc, _details, authInfo, callback) => {
+  const g = store && store.settings.proxy;
+  if (!authInfo || !authInfo.isProxy || !g || !g.username) return;
+  event.preventDefault();
+  callback(g.username, store.proxyPassword());
+});
+
 // SFTP yerel panelinin başlangıç dizini: oturumun kendi ayarı > grubun (en yakın üst grup) > tüm oturumlar > ev dizini.
 // Hepsi cihaza özgü; bulunmayan klasör atlanır.
 function startLocalDir(session) {
@@ -328,7 +361,7 @@ async function checkUpdates(manual) {
   if (upd.checking) return upd.checking;
   upd.checking = (async () => {
     try {
-      const r = await updater.check(app.getVersion(), { headers: installHeaders() });
+      const r = await updater.check(app.getVersion(), { headers: installHeaders(), fetchImpl: proxiedFetch });
       upd.info = r.info; upd.newer = r.newer;
       store.saveSettings({ updateLastCheck: Date.now() });
       if (r.newer && !manual && store.settings.updateSkip !== r.info.version) announceUpdate(r.info);
@@ -384,6 +417,7 @@ async function installUpdate() {
   let dest;
   try {
     dest = await updater.download(file, path.join(dir, file.name), {
+      fetchImpl: proxiedFetch,
       signal: ac.signal, onProgress: (done, total) => send('update:progress', { done, total }),
     });
   } finally { upd.abort = null; }
@@ -479,6 +513,7 @@ function registerIpc() {
     hostKey: (host, port) => store.hostKey(host, port),
     trustHostKey: (host, port, type, fp) => store.trustHostKey(host, port, type, fp),
     acceptNew: !!o.acceptNew,
+    resolveProxy,
     task: o.kind === 'exec' ? execTask(String(o.cmd || ''), Math.min(600000, Number(o.timeout) || 60000)) : o.kind === 'stats' ? statsTask : null,
   });
   h('check:start', async (ids, o = {}) => {
@@ -646,6 +681,7 @@ function registerIpc() {
     store.saveSettings(patch);
     if ('uiTheme' in patch) applyNativeTheme();
     if ('language' in patch) { setLang(store.settings.language, app.getLocale()); setMacMenu(); }
+    if ('proxy' in patch || 'proxyPassword' in patch) applyHttpProxy();
     return store.publicSettings();
   });
 
@@ -797,6 +833,26 @@ function registerIpc() {
   h('ssh:stats', (connId) => (localShells.has(connId) ? null : manager.stats(connId)));
   ipcMain.on('ssh:write', (_e, connId, data, sid) => (localShells.has(connId) ? localShells.write(connId, data, sid) : manager.write(connId, data, sid)));
   ipcMain.on('ssh:resize', (_e, connId, cols, rows, sid) => (localShells.has(connId) ? localShells.resize(connId, cols, rows, sid) : manager.resize(connId, cols, rows, sid)));
+  // Proxy denemesi: proxy üzerinden dış bir adrese TCP açılabiliyor mu (Ayarlar / oturum düzenleyici "Dene")
+  h('proxy:test', async (c = {}) => {
+    const target = { host: 'melid.abdulsamed.net', port: 443 };
+    let p;
+    if (!c.type || c.type === 'system') {
+      p = c.type === 'system'
+        ? parsePac(await esession.defaultSession.resolveProxy(`https://${target.host}`).catch(() => ''))
+        : await resolveProxy({ ...target, proxyMode: '' });
+      if (!p) return c.type === 'system' ? 'Sistemde proxy ayarlı değil: bağlantılar doğrudan yapılır.' : 'Genel proxy ayarı yok: bağlantılar doğrudan yapılır.';
+    } else {
+      if (!validProxy(c)) throw new Error('Proxy adresi ya da portu geçersiz');
+      let password = c.password || '';
+      if (c.keepPassword) password = c.sessionId ? (store.getSession(c.sessionId)?.proxyPassword || '') : store.proxyPassword();
+      p = { type: c.type, host: c.host, port: Number(c.port), username: c.username || '', password };
+    }
+    const t0 = Date.now();
+    const sock = await proxyConnect(p, target.host, target.port);
+    sock.destroy();
+    return T(`Proxy çalışıyor: ${describeProxy(p)} üzerinden ${target.host}:${target.port} açıldı (${Date.now() - t0} ms)`);
+  });
   h('local:shells', () => localShells.list().map(({ id, name }) => ({ id, name })));
   h('ssh:disconnect', (connId) => { if (localShells.has(connId)) return localShells.disconnect(connId); stopEdits(connId); manager.disconnect(connId); });
   // ---- SFTP ek işleri: uzakta arama, sıkıştırma, arşiv açma (kabuk komutları burada güvenle tırnaklanır)
@@ -1171,6 +1227,7 @@ app.whenReady().then(async () => {
   store.sshDir = SSH_DIR;
   manager = new SshManager({
     getSession: (id) => resolveKey(store.getSession(id)),
+    resolveProxy: (_session, first) => resolveProxy(first),
     verifyHostKey,
     prompt: (kind, payload) => uiRequest(kind, payload),
     saveCredentials: (id, creds) => {
@@ -1184,7 +1241,9 @@ app.whenReady().then(async () => {
     },
   });
   usage = new Usage(app.getPath('userData'));
+  applyHttpProxy();
   account = new AccountSync(store, {
+    fetchImpl: proxiedFetch,
     client: `Melid ${app.getVersion()} ${{ win32: 'Windows', darwin: 'macOS' }[process.platform] || 'Linux'}`,
     // Kullanım sayıları: yalnız sayılar (ayrıntı: usage.js); "Kullanım istatistiklerini gönder" kapalıysa hiç gönderilmez
     usage: () => {

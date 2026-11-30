@@ -136,6 +136,7 @@ public class Bridge {
                 app.store.saveSettings(a.getJSONObject("patch"));
                 if (a.getJSONObject("patch").has("wakeLock")) app.updateService();
                 if (a.getJSONObject("patch").has("autoUpdate")) Updater.schedule(app);
+                if (a.getJSONObject("patch").has("proxy") || a.getJSONObject("patch").has("proxyPassword")) app.applyProxy();
                 return null;
             case "removeKnownHost": app.store.removeKnownHost(a.getString("key")); return null;
 

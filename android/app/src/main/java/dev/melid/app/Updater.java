@@ -99,7 +99,7 @@ public final class Updater {
     }
 
     static HttpURLConnection open(String url, int timeout) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = dev.melid.core.SyncCore.open(url);
         c.setConnectTimeout(timeout);
         c.setReadTimeout(timeout);
         c.setUseCaches(false);

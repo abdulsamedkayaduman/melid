@@ -41,6 +41,9 @@ public class CoreTest {
         final Map<String, JSONObject> saved = new HashMap<>();
         final LinkedList<Function<JSONObject, JSONObject>> answers = new LinkedList<>();
         boolean acceptHostKeys = true;
+        JSONObject proxy = null;
+
+        @Override public JSONObject proxyFor(JSONObject s) { return "none".equals(s.optString("proxyMode")) ? null : proxy; }
 
         public void emit(String type, JSONObject d) {
             try { d.put("_type", type); } catch (Exception ignored) { }
@@ -271,6 +274,32 @@ public class CoreTest {
         ok(core.exec("cj", "echo jump-ok", 10000).optString("stdout").equals("jump-ok\n"), "jump host üzerinden bağlantı");
         ok(h.asked.contains("hostkey"), "jump hedefinin anahtarı ayrı soruldu");
         core.disconnect("cj");
+
+        System.out.println("proxy");
+        h.proxy = SshCore.obj("type", "http", "host", "127.0.0.1", "port", 2310);
+        core.connect("cx", "k", null);
+        ok(core.exec("cx", "echo px-ok", 10000).optString("stdout").equals("px-ok\n"), "HTTP CONNECT proxy üzerinden");
+        core.disconnect("cx");
+        h.proxy = SshCore.obj("type", "socks5", "host", "127.0.0.1", "port", 2312, "username", "kul", "password", "par");
+        core.connect("cx", "k", null);
+        ok(core.exec("cx", "echo px-ok", 10000).optString("stdout").equals("px-ok\n"), "SOCKS5 proxy (kullanıcı/parola) üzerinden");
+        core.disconnect("cx");
+        h.proxy = SshCore.obj("type", "http", "host", "127.0.0.1", "port", 2311, "username", "kul", "password", "par");
+        core.connect("cx", "k", null);
+        ok(true, "HTTP proxy kimlik doğrulaması");
+        core.disconnect("cx");
+        h.proxy = SshCore.obj("type", "http", "host", "127.0.0.1", "port", 2311);
+        String pmsg = expectError(() -> core.connect("cx", "k", null));
+        ok(pmsg.contains("kimlik doğrulaması istiyor"), "proxy kimlik doğrulaması istenince anlaşılır hata: " + pmsg);
+        h.proxy = SshCore.obj("type", "http", "host", "127.0.0.1", "port", 2319);
+        pmsg = expectError(() -> core.connect("cx", "k", null));
+        ok(pmsg.contains("Proxy bağlantıyı reddetti"), "kapalı proxy: " + pmsg);
+        h.sessions.get("k").put("proxyMode", "none");
+        core.connect("cx", "k", null);
+        ok(true, "oturumda proxy kapalı: doğrudan bağlanır");
+        core.disconnect("cx");
+        h.sessions.get("k").remove("proxyMode");
+        h.proxy = null;
 
         h.keys.add(key("ue", "userkey_enc", null));
         h.sessions.put("e", SshCore.obj("id", "e", "host", "127.0.0.1", "port", 2299, "username", user, "authType", "key", "keyId", "ue", "passphrase", "kpass"));

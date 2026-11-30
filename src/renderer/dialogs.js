@@ -232,6 +232,54 @@ export function forwardsEditor(list) {
   return el;
 }
 
+/**
+ * Proxy alanları. mode: 'session' (Genel ayarı kullan / Proxy kullanma / HTTP / SOCKS) ya da 'global' (Yok / Sistem / HTTP / SOCKS).
+ * value: { type, host, port, username }, hasPassword: kayıtlı parola var. getValue() -> { type, host, port, username, password? }
+ * (password: undefined = değişmez, '' = sil). Geçersizse hata fırlatır.
+ */
+function proxyFields({ mode, value = {}, hasPassword = false, api, sessionId }) {
+  const opts = mode === 'session'
+    ? [['', 'Genel ayarı kullan (Ayarlar > Proxy)'], ['none', 'Proxy kullanma (doğrudan bağlan)'], ['http', 'HTTP proxy (CONNECT)'], ['socks5', 'SOCKS5 proxy'], ['socks4', 'SOCKS4 proxy']]
+    : [['none', 'Yok (doğrudan bağlan)'], ['system', 'Sistemin proxy ayarı'], ['http', 'HTTP proxy (CONNECT)'], ['socks5', 'SOCKS5 proxy'], ['socks4', 'SOCKS4 proxy']];
+  const type = h('select.input', null, opts.map(([v, l]) => h('option', { value: v, selected: (value.type || (mode === 'session' ? '' : 'none')) === v }, l)));
+  const host = h('input.input', { value: value.host || '', placeholder: 'örn. 192.168.43.1', spellcheck: false });
+  const port = h('input.input', { value: value.port || '', placeholder: '8080', inputmode: 'numeric' });
+  const user = h('input.input', { value: value.username || '', placeholder: 'gerekmiyorsa boş', spellcheck: false });
+  const pass = h('input.input', { type: 'password', placeholder: hasPassword ? '•••••• (kayıtlı — değiştirmek için yazın)' : 'gerekmiyorsa boş' });
+  const clear = h('input', { type: 'checkbox' });
+  const status = h('div.hint');
+  const read = () => {
+    const t = type.value;
+    if (!['http', 'socks5', 'socks4'].includes(t)) return { type: t };
+    const hst = host.value.trim();
+    const prt = Number(port.value);
+    if (!hst) throw new Error('Proxy adresi gerekli');
+    if (/\s/.test(hst)) throw new Error('Proxy adresinde boşluk olamaz');
+    if (!(prt > 0 && prt < 65536)) throw new Error('Proxy portu 1-65535 arasında olmalı');
+    const o = { type: t, host: hst.replace(/^\[|\]$/g, ''), port: prt, username: user.value.trim() };
+    if (pass.value) o.password = pass.value; else if (clear.checked) o.password = '';
+    return o;
+  };
+  const test = h('button.btn.sm', { type: 'button', onclick: async () => {
+    let cfg;
+    try { cfg = read(); } catch (e) { status.textContent = e.message; status.className = 'hint warn'; return; }
+    status.className = 'hint'; status.textContent = 'Deneniyor…';
+    try { const r = await api.proxyTest({ ...cfg, keepPassword: cfg.password === undefined && hasPassword && !clear.checked, sessionId }); status.className = 'hint ok'; status.textContent = r; } catch (e) { status.className = 'hint warn'; status.textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
+  } }, 'Dene');
+  const details = h('div', null,
+    h('div.grid-host', null, h('label.field', null, h('span', null, 'Proxy adresi'), host), h('label.field', null, h('span', null, 'Port'), port)),
+    h('div.grid2', null, h('label.field', null, h('span', null, 'Kullanıcı adı'), user), h('label.field', null, h('span', null, 'Parola'), pass)),
+    hasPassword ? h('label.check', null, clear, 'Kayıtlı proxy parolasını sil') : null);
+  const testRow = h('div.row', { style: { alignItems: 'center', gap: '10px', margin: '2px 0 8px' } }, test, status);
+  const sync = () => {
+    const concrete = ['http', 'socks5', 'socks4'].includes(type.value);
+    details.style.display = concrete ? '' : 'none';
+    testRow.style.display = concrete || type.value === 'system' || (mode === 'session' && type.value === '') ? '' : 'none';
+  };
+  type.onchange = sync; sync();
+  return { el: h('div', null, h('label.field', null, h('span', null, 'Proxy'), type), details, testRow), getValue: read };
+}
+
 export async function sessionEditor({ session, sessions, groups, secrets, api }) {
   const s = { port: 22, authType: 'password', group: '', forwards: [], ...session };
   const isNew = !s.id;
@@ -249,6 +297,7 @@ export async function sessionEditor({ session, sessions, groups, secrets, api })
   f.jumpHostId = h('select.input', null, h('option', { value: '' }, '— Yok —'),
     sessions.filter((x) => x.id !== s.id).map((x) => h('option', { value: x.id, selected: s.jumpHostId === x.id }, `${x.name}  (${x.username || '?'}@${x.host})`)));
   const fwEd = forwardsEditor(s.forwards);
+  const pxEd = proxyFields({ mode: 'session', value: s.proxyMode === 'none' ? { type: 'none' } : s.proxyMode === 'custom' ? (s.proxy || {}) : {}, hasPassword: !!s.has_proxyPassword, api, sessionId: s.id });
 
   const pwBox = h('div', null,
     field('Parola', f.password),
@@ -284,6 +333,8 @@ export async function sessionEditor({ session, sessions, groups, secrets, api })
         field('Uzak başlangıç dizini (SFTP)', input('remoteDir', { placeholder: 'boşsa ev dizini' })),
         field('Yerel başlangıç dizini', input('localDir', { placeholder: 'boşsa grup / genel ayar ya da ev dizini' }))),
       field('Keepalive (saniye)', input('keepalive', { placeholder: '30', inputmode: 'numeric' })),
+      pxEd.el,
+      h('p.hint', { style: { marginTop: '-4px' } }, 'Proxy yalnız bu cihazda geçerlidir (eşitlenmez). Jump host varsa proxy ilk bağlanılan sunucu için kullanılır: jump host oturumunun ayarı geçerlidir.'),
       field('Notlar', f.notes = h('textarea.input', { rows: 3 }, s.notes || ''))),
   ];
   const tabBtns = tabs.map((t, i) => h('button.seg' + (i === 0 ? '.on' : ''), {
@@ -323,6 +374,14 @@ export async function sessionEditor({ session, sessions, groups, secrets, api })
           notes: f.notes.value,
           forwards: fwEd.getValue(),
         };
+        const px = pxEd.getValue();
+        if (!px.type) { result.proxyMode = ''; result.proxy = undefined; }
+        else if (px.type === 'none') { result.proxyMode = 'none'; result.proxy = undefined; }
+        else {
+          const { password, ...p } = px;
+          result.proxyMode = 'custom'; result.proxy = p;
+          if (password !== undefined) result.proxyPassword = password;
+        }
         if (f.password.value) result.password = f.password.value;
         else if (f.clearPassword.checked) result.password = '';
         if (f.passphrase.value) result.passphrase = f.passphrase.value;
@@ -402,6 +461,9 @@ export async function settingsDialog(settings, ctx = {}) {
   const localBrowse = h('button.btn.sm', { type: 'button', onclick: async () => { const d = await ctx.api?.openDirDialog({ title: 'Yerel başlangıç dizini', defaultPath: f.localDir.value || ctx.home }); if (d) f.localDir.value = d; } }, icon('folder', 13), 'Seç…');
   f.logDir = h('input.input', { value: settings.logDir || '', placeholder: ctx.logDefaultDir || '', spellcheck: false });
   const logBrowse = h('button.btn.sm', { type: 'button', onclick: async () => { const d = await ctx.api?.openDirDialog({ title: 'Kayıt klasörü', defaultPath: f.logDir.value || ctx.logDefaultDir }); if (d) f.logDir.value = d; } }, icon('folder', 13), 'Seç…');
+  const px = proxyFields({ mode: 'global', value: settings.proxy || {}, hasPassword: !!settings.has_proxyPassword, api: ctx.api });
+  const pxErr = h('div.form-err');
+  let pxVal = null;
   const fh = settings.focusHide || {};
   const fhChk = (k, label, def = true) => h('label.check', null, (f['fh_' + k] = h('input', { type: 'checkbox', checked: fh[k] === undefined ? def : !!fh[k] })), label);
   const r = await modal({
@@ -432,6 +494,10 @@ export async function settingsDialog(settings, ctx = {}) {
       h('div.field-row', null,
         h('div', null, h('b', null, 'Aynı anda aktarım'), h('div.hint', null, 'Sekme başına en fazla kaç dosya aktarımı birlikte çalışsın; fazlası sıraya girer.')),
         h('div', { style: { width: '80px' } }, f.maxTransfers)),
+      h('div.settings-sep'),
+      h('div.field-row', null,
+        h('div', null, h('b', null, 'Proxy'), h('div.hint', null, 'SSH bağlantıları, hesap eşitlemesi ve güncelleme denetimi bu proxy üzerinden yapılır (ör. telefondaki Every Proxy). Oturum düzenleyicide (Gelişmiş) oturum başına değiştirilebilir. Yalnız bu cihazda geçerlidir.'))),
+      px.el, pxErr,
       h('div.settings-sep'),
       h('div.field-row', null,
         h('div', null, h('b', null, 'Oturum kaydı'), h('div.hint', null, 'Terminal çıktısı her oturum için ayrı bir dosyaya yazılır.'))),
@@ -470,8 +536,13 @@ export async function settingsDialog(settings, ctx = {}) {
           h('button.btn.sm', { type: 'button', onclick: () => ctx.onExport && ctx.onExport() }, icon('save', 14), 'Dışa aktar…'),
           h('button.btn.sm', { type: 'button', onclick: () => ctx.onImport && ctx.onImport() }, icon('import', 14), 'İçe aktar…')))),
     buttons: [{ label: 'Vazgeç', value: null }, { label: 'Kaydet', value: 'ok', primary: true }],
+    onButton: (v) => {
+      if (v !== 'ok') return true;
+      try { pxVal = px.getValue(); pxErr.textContent = ''; return true; } catch (e) { pxErr.textContent = e.message; pxErr.scrollIntoView({ block: 'center' }); return false; }
+    },
   });
   if (r !== 'ok') { applyUiTheme(settings.uiTheme); return null; }
+  const { password: proxyPassword, ...proxy } = pxVal;
   return {
     uiTheme,
     language: f.language.value,
@@ -491,6 +562,8 @@ export async function settingsDialog(settings, ctx = {}) {
     autoUpdate: f.autoUpdate.checked,
     usageStats: f.usageStats.checked,
     localShell: f.localShell.value,
+    proxy,
+    ...(proxyPassword !== undefined ? { proxyPassword } : {}),
     localDir: f.localDir.value.trim(),
     maxTransfers: Math.min(10, Math.max(1, Number(f.maxTransfers.value) || 3)),
     logEnabled: f.logEnabled.checked,

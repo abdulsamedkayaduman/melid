@@ -13,7 +13,7 @@ Arayüz Türkçe ve İngilizce. Electron + xterm.js + ssh2; Android'de WebView +
 - **SFTP**: yerel ↔ uzak çift panel, sürükle-bırak ve kopyala-yapıştır, yarım kalan aktarımı sürdürme, klasör eşitleme ve
   karşılaştırma, uzak dosyayı yerel editörde açıp kaydedince otomatik yükleme, önizleme.
 - **Sunucudan sunucuya**: iki sunucu arasında dosyalar bilgisayara inmeden doğrudan kopyalanır.
-- **Bağlantı**: parola, anahtar, ssh-agent / Pageant, klavye etkileşimli / 2FA, jump host zinciri, -L / -R / -D tünelleri,
+- **Bağlantı**: parola, anahtar, ssh-agent / Pageant, klavye etkileşimli / 2FA, jump host zinciri, HTTP / SOCKS5 / SOCKS4 proxy (genel ya da oturum başına; sistem proxy'si), -L / -R / -D tünelleri,
   `~/.ssh/config` içe aktarma, sunucu anahtarı doğrulaması.
 - **Toplu işler**: tüm oturumları denetleme (erişim, kimlik doğrulama), çok sunucuda komut, kaynak özeti (CPU, RAM, disk).
 - **Hesap ve eşitleme**: oturumlar, kayıtlı parolalar, ayarlar, hazır komutlar ve isteğe bağlı SSH anahtarları cihazlar

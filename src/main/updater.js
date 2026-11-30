@@ -61,15 +61,17 @@ function signFeed(info, privateKeyPem) {
 
 function friendlyNetError(e) {
   const c = e?.cause?.code || e?.cause?.errors?.[0]?.code || e?.code || '';
+  const m = e?.message || '';
+  if (/ERR_PROXY|ERR_TUNNEL_CONNECTION_FAILED|ERR_SOCKS/.test(m)) return 'Proxy üzerinden güncelleme sunucusuna ulaşılamadı (Ayarlar > Proxy)';
   if (e?.name === 'TimeoutError' || c === 'UND_ERR_CONNECT_TIMEOUT' || c === 'ETIMEDOUT') return 'Güncelleme sunucusu yanıt vermedi';
   if (c === 'ECONNREFUSED' || c === 'EHOSTUNREACH' || c === 'ENETUNREACH' || c === 'ENOTFOUND' || c === 'EAI_AGAIN') return 'Güncelleme sunucusuna ulaşılamadı (internet bağlantınızı denetleyin)';
   return e?.message || String(e);
 }
 
 /** Akıştaki son sürümü getirir. { info, newer } — sunucuda henüz sürüm yoksa info null. */
-async function check(currentVersion, { url = FEED_URL, pubKey = PUBLIC_KEY, timeout = 15000, headers = {} } = {}) {
+async function check(currentVersion, { url = FEED_URL, pubKey = PUBLIC_KEY, timeout = 15000, headers = {}, fetchImpl = fetch } = {}) {
   let res;
-  try { res = await fetch(url, { signal: AbortSignal.timeout(timeout), cache: 'no-store', headers }); } catch (e) { throw new Error(friendlyNetError(e)); }
+  try { res = await fetchImpl(url, { signal: AbortSignal.timeout(timeout), cache: 'no-store', headers }); } catch (e) { throw new Error(friendlyNetError(e)); }
   if (res.status === 404) return { info: null, newer: false };
   if (!res.ok) throw new Error(`Güncelleme sunucusu hata verdi (HTTP ${res.status})`);
   const info = parseFeed(await res.text(), pubKey);
@@ -77,9 +79,9 @@ async function check(currentVersion, { url = FEED_URL, pubKey = PUBLIC_KEY, time
 }
 
 /** Dosyayı indirir, boyut ve sha256'yı doğrular. onProgress(done, total). signal ile iptal edilebilir. */
-async function download(file, dest, { onProgress, signal } = {}) {
+async function download(file, dest, { onProgress, signal, fetchImpl = fetch } = {}) {
   let res;
-  try { res = await fetch(file.url, { signal }); } catch (e) { if (signal?.aborted) throw new Error('İptal edildi'); throw new Error(friendlyNetError(e)); }
+  try { res = await fetchImpl(file.url, { signal }); } catch (e) { if (signal?.aborted) throw new Error('İptal edildi'); throw new Error(friendlyNetError(e)); }
   if (!res.ok) throw new Error(`İndirme başarısız (HTTP ${res.status})`);
   const total = file.size || Number(res.headers.get('content-length')) || 0;
   const hash = crypto.createHash('sha256');

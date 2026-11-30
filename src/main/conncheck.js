@@ -62,15 +62,18 @@ async function diagnose(host, port) {
  * opts: getSession, hostKey(host, port), trustHostKey(...), acceptNew, timeout, taskTimeout
  */
 async function runOne(session, opts, task) {
-  const { getSession, hostKey, trustHostKey, acceptNew = false, timeout = 25000 } = opts;
-  // Doğrudan bağlanılan sunucuda önce TCP: "IP'ye erişim yok" ile "port kapalı" ayrımı net olsun
-  if (!session.jumpHostId) {
+  const { getSession, hostKey, trustHostKey, acceptNew = false, timeout = 25000, resolveProxy = null } = opts;
+  const proxy = resolveProxy && !session.jumpHostId ? await resolveProxy(session) : null;
+  // Doğrudan bağlanılan sunucuda önce TCP: "IP'ye erişim yok" ile "port kapalı" ayrımı net olsun (proxy varken sunucuya
+  // doğrudan ulaşılamayabilir: teşhisi proxy hatası verir)
+  if (!session.jumpHostId && !proxy) {
     const d = await diagnose(session.host, Number(session.port) || 22);
     if (d) return d;
   }
   let note = null; // bağlantı sırasında neden durduğumuzu (soru / anahtar) yakalar
   const mgr = new SshManager({
     getSession,
+    resolveProxy: resolveProxy ? (_s, first) => resolveProxy(first) : null,
     verifyHostKey: ({ host, port, type, fingerprint }) => {
       const known = hostKey(host, port);
       if (known && known.fingerprint === fingerprint) return true;
@@ -108,6 +111,7 @@ async function runOne(session, opts, task) {
   } catch (e) {
     if (note) return note;
     const m = e.message || String(e);
+    if (e.proxy) return { state: 'unreachable', reach: 'proxy', message: m };
     if (m === 'SSH_TIMEOUT' && !connected) return { state: 'unreachable', reach: 'ssh', message: `Port açık ama SSH yanıt vermiyor: ${session.host}:${session.port || 22} el sıkışmayı tamamlamadı (başka bir hizmet ya da aşırı yük).` };
     if (/Kimlik doğrulama başarısız/.test(m)) return { state: 'auth', need: 'password', message: m };
     if (/reddedildi|çözülemedi|Zaman aşımı|ulaşılamıyor|ECONNRESET|EHOSTDOWN|socket hang up/i.test(m)) return { state: 'unreachable', reach: 'ip', message: m };

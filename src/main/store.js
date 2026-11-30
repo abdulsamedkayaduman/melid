@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { listKeys, keyFileFingerprint } = require('./keys');
 
-const SECRET_FIELDS = ['password', 'passphrase'];
+const SECRET_FIELDS = ['password', 'passphrase', 'proxyPassword'];
 
 // Passphrase-based encryption for the master password and for backups.
 // AES-256-GCM + PBKDF2-SHA512 (both supported by Node and Electron's BoringSSL; SHA3 is not).
@@ -75,9 +75,10 @@ const DEFAULT_SETTINGS = {
 };
 
 // Hesap eşitlemesine girmeyen, cihaza özgü ayarlar
-const LOCAL_SETTINGS = new Set(['master', 'syncKeys', 'recent', 'logDir', 'logEnabled', 'colWidths', 'hiddenCols', 'autoHideCols', 'paneSplit', 'sftpHeight', 'xferHeight', 'updateSkip', 'updateLastCheck', 'usageStats', 'deviceId', 'language', 'localShell', 'localDir', 'groupLocalDirs']);
+const LOCAL_SETTINGS = new Set(['master', 'syncKeys', 'recent', 'logDir', 'logEnabled', 'colWidths', 'hiddenCols', 'autoHideCols', 'paneSplit', 'sftpHeight', 'xferHeight', 'updateSkip', 'updateLastCheck', 'usageStats', 'deviceId', 'language', 'localShell', 'localDir', 'groupLocalDirs', 'proxy', 'proxyPassword']);
 // Oturumda cihaza özgü alanlar (yerel klasör yolu başka cihazda/işletim sisteminde geçersiz)
-const LOCAL_SESSION_FIELDS = ['localDir'];
+// proxy: { type, host, port, username }, proxyMode: '' (genel ayar) | 'none' | 'custom' — proxy adresi cihaza/ağa özgü
+const LOCAL_SESSION_FIELDS = ['localDir', 'proxyMode', 'proxy', 'proxyPassword'];
 const TOMBSTONE_TTL = 180 * 24 * 3600 * 1000;
 const sortedJson = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
 
@@ -140,9 +141,12 @@ class Store {
 
   /** Settings for the renderer: never expose the master verifier. */
   publicSettings() {
-    const { master, ...rest } = this.settings;
-    return { ...rest, masterEnabled: this.masterEnabled(), masterUnlocked: this.isUnlocked() };
+    const { master, proxyPassword, ...rest } = this.settings;
+    return { ...rest, has_proxyPassword: !!proxyPassword, masterEnabled: this.masterEnabled(), masterUnlocked: this.isUnlocked() };
   }
+
+  /** Genel proxy parolası (açık; yalnız ana süreç) */
+  proxyPassword() { return this._dec(this.settings.proxyPassword) || ''; }
 
   // ---- backup export / import ----
   /** Build a portable backup object. With a passphrase, secrets are included (encrypted). */
@@ -159,7 +163,7 @@ class Store {
       }
       return o;
     });
-    const { master, updateSkip, updateLastCheck, ...settings } = this.settings;
+    const { master, updateSkip, updateLastCheck, proxyPassword, ...settings } = this.settings;
     return {
       app: 'Melid', format: 1, exportedAt: new Date().toISOString(),
       encrypted: !!key, secretsSalt: salt ? salt.toString('base64') : undefined,
@@ -195,7 +199,7 @@ class Store {
       if (existed) updated++; else added++;
     }
     if (withSettings && obj.settings) {
-      const { master, masterEnabled, masterUnlocked, ...safe } = obj.settings;
+      const { master, masterEnabled, masterUnlocked, proxyPassword, has_proxyPassword, ...safe } = obj.settings;
       this.saveSettings(safe);
     }
     return { added, updated, withPassword, found: obj.sessions.length };
@@ -239,6 +243,7 @@ class Store {
     const keysClear = this.keys.map((k) => ({ private: this._dec(k.private), passphrase: this._dec(k.passphrase) }));
     const acc = this.sync.account;
     const accClear = acc && { token: this._dec(acc.token), vk: this._dec(acc.vk) };
+    const proxyClear = this._dec(this.settings.proxyPassword);
     // 2. switch scheme
     if (newPassphrase) {
       const salt = crypto.randomBytes(16);
@@ -257,6 +262,7 @@ class Store {
     this.keys.forEach((k, i) => { k.private = this._enc(keysClear[i].private); k.passphrase = this._enc(keysClear[i].passphrase); });
     if (this.keys.length) this._save('keys.json', this.keys);
     if (acc) { acc.token = this._enc(accClear.token); acc.vk = this._enc(accClear.vk); this._saveSync(); }
+    if (proxyClear) this.settings.proxyPassword = this._enc(proxyClear); else delete this.settings.proxyPassword;
     this._save('sessions.json', this.sessions);
     this._save('settings.json', this.settings);
   }
@@ -352,8 +358,18 @@ class Store {
       patch = { ...patch, snippets: r.list };
       snipChanged = r.changed;
     }
+    // Genel proxy parolası: undefined = değişmez, '' = sil, metin = şifreleyip sakla
+    if ('proxyPassword' in patch || 'has_proxyPassword' in patch) {
+      const { proxyPassword, has_proxyPassword, ...rest } = patch;
+      patch = rest;
+      if (typeof proxyPassword === 'string') {
+        if (proxyPassword) patch.proxyPassword = this._enc(proxyPassword);
+        else { patch.proxyPassword = undefined; }
+      }
+    }
     const synced = Object.keys(patch).some((k) => k !== 'snippets' && !LOCAL_SETTINGS.has(k) && sortedJson(patch[k]) !== sortedJson(this.settings[k]));
     this.settings = { ...this.settings, ...patch };
+    if (this.settings.proxyPassword === undefined) delete this.settings.proxyPassword;
     this._save('settings.json', this.settings);
     if (synced) this.sync.settingsMtime = Date.now();
     if (synced || snipChanged) { this._saveSync(); this._changed(); }
@@ -368,7 +384,7 @@ class Store {
     for (const s of this.sessions) {
       const o = {};
       for (const [k, v] of Object.entries(s)) if (!SECRET_FIELDS.includes(k) && !LOCAL_SESSION_FIELDS.includes(k) && v !== undefined) o[k] = v;
-      for (const f of SECRET_FIELDS) { const v = this._dec(s[f]); if (v) o[f] = v; }
+      for (const f of SECRET_FIELDS) { if (LOCAL_SESSION_FIELDS.includes(f)) continue; const v = this._dec(s[f]); if (v) o[f] = v; }
       o.mtime = s.mtime || 0;
       sessions[s.id] = o;
     }

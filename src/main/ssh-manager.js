@@ -3,6 +3,7 @@
 // Deliberately free of Electron imports so it can be tested with plain Node.
 const { Client, utils, createAgent } = require('ssh2');
 const net = require('net');
+const { proxyConnect, describe: describeProxy } = require('./proxy');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const os = require('os');
@@ -96,7 +97,7 @@ class CancelError extends Error { constructor() { super('İptal edildi'); this.c
 function friendlyError(e, s) {
   const m = (e && e.message) || String(e);
   const where = `${s.host}:${s.port || 22}`;
-  if (e && e.cancelled) return e;
+  if (e && (e.cancelled || e.proxy)) return e;
   if (/All configured authentication methods failed/i.test(m)) return new Error(`Kimlik doğrulama başarısız (${s.username || '?'}@${where})`);
   if (/ECONNREFUSED/.test(m)) return new Error(`Bağlantı reddedildi: ${where}`);
   if (/ENOTFOUND|EAI_AGAIN/.test(m)) return new Error(`Sunucu adı çözülemedi: ${s.host}`);
@@ -192,14 +193,17 @@ class SshManager extends EventEmitter {
     this.conns.set(id, conn);
     try {
       const chain = this._resolveChain(session);
+      // Proxy yalnız zincirin ilk halkası için: sonraki sunuculara jump host üzerinden gidilir
+      const proxy = this.hooks.resolveProxy ? await this.hooks.resolveProxy(session, chain[0]) : null;
+      if (conn.closing) throw new CancelError();
       let sock = null;
       for (let i = 0; i < chain.length; i++) {
         let s = chain[i];
-        const via = i > 0 ? ` (${chain[i - 1].host} üzerinden)` : '';
+        const via = i > 0 ? ` (${chain[i - 1].host} üzerinden)` : proxy ? ` (${describeProxy(proxy)} proxy üzerinden)` : '';
         this._status(id, 'connecting', `${s.host}:${s.port || 22} bağlanılıyor${via}…`);
         let client;
         for (let carry = null; ;) {
-          try { client = await this._connectOne(id, s, sock, carry); break; } catch (e) {
+          try { client = await this._connectOne(id, s, sock, carry, i === 0 ? proxy : null); break; } catch (e) {
             if (!e.userChange || conn.closing) throw e;
             // Parola ekranında kullanıcı adı değişti: OpenSSH aynı bağlantıda buna izin vermez, yeni adla baştan bağlan
             carry = e.userChange;
@@ -234,7 +238,7 @@ class SshManager extends EventEmitter {
     }
   }
 
-  async _connectOne(id, s, sock, carry) {
+  async _connectOne(id, s, sock, carry, proxy) {
     const cfg = {
       host: s.host,
       port: Number(s.port) || 22,
@@ -359,7 +363,10 @@ class SshManager extends EventEmitter {
     };
 
     // Own TCP socket for direct connections so a dead host fails fast while prompts can take their time.
-    if (!sock) {
+    if (!sock && proxy) {
+      sock = await proxyConnect(proxy, cfg.host, cfg.port);
+      cfg.sock = sock;
+    } else if (!sock) {
       sock = await new Promise((resolve, reject) => {
         const t = net.connect({ host: cfg.host, port: cfg.port });
         const timer = setTimeout(() => { t.destroy(); reject(new Error('ETIMEDOUT')); }, 15000);

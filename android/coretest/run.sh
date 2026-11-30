@@ -39,12 +39,15 @@ CFG
 /usr/sbin/sshd -f $W/sshd_config -E $ABS/sshd.log
 node pwserver.js > $W/pwserver.log 2>&1 &
 PW=$!
+# proxy: HTTP 2310, HTTP (kul/par) 2311, SOCKS5 (kul/par) 2312
+node ../../test/proxy-servers.js 2310 2311 2312 > $W/proxy.log 2>&1 &
+PX=$!
 # hesap eşitlemesi: gerçek sunucu (SyncTest + sync-desktop.js)
 SYNC_PORT=3157
 rm -rf $W/syncdata
 PORT=$SYNC_PORT HOST=127.0.0.1 DATA_DIR=$W/syncdata MELID_REGISTER=invite MELID_SYNC_INVITE=davet node ../../server/sync-server.js > $W/sync.log 2>&1 &
 SY=$!
-trap 'kill $(cat $W/sshd.pid) 2>/dev/null; kill $PW $SY 2>/dev/null' EXIT
+trap 'kill $(cat $W/sshd.pid) 2>/dev/null; kill $PW $SY $PX 2>/dev/null' EXIT
 sleep 0.5
 
 rm -rf $W/classes && mkdir -p $W/classes

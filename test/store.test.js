@@ -118,3 +118,37 @@ console.log('OK backup export/import');
   if (out) for (const k of ['groupLocalDirs', 'localDir', 'localShell']) assert.ok(!(k in out), `${k} eşitlenmemeli`);
   console.log('OK grup yerel dizinleri');
 }
+
+// --- proxy: genel parola şifreli ve renderer'a gitmez; oturum proxy alanları eşitlenmez ---
+{
+  const g = fresh();
+  g.saveSettings({ proxy: { type: 'http', host: '192.168.43.1', port: 8080, username: 'u' }, proxyPassword: 'gizliPx' });
+  assert.equal(g.proxyPassword(), 'gizliPx');
+  assert.notEqual(g.settings.proxyPassword, 'gizliPx', 'şifreli saklanır');
+  const pub = g.publicSettings();
+  assert.equal(pub.proxyPassword, undefined); assert.equal(pub.has_proxyPassword, true);
+  g.saveSettings({ proxy: { type: 'socks5', host: 'h', port: 1080 } });
+  assert.equal(g.proxyPassword(), 'gizliPx', 'parola verilmezse değişmez');
+  // ana parola belirlenince proxy parolası da yeni anahtarla şifrelenir
+  g.setMasterPassword(null, 'ana1');
+  assert.equal(g.proxyPassword(), 'gizliPx');
+  g.lock(); assert.equal(g.proxyPassword(), ''); g.unlock('ana1'); assert.equal(g.proxyPassword(), 'gizliPx');
+  g.saveSettings({ proxyPassword: '' });
+  assert.equal(g.proxyPassword(), ''); assert.ok(!('proxyPassword' in g.settings));
+  const id2 = g.saveSession({ name: 'p', host: 'h', password: 'pw', proxyMode: 'custom', proxy: { type: 'http', host: 'x', port: 3128 }, proxyPassword: 'pxs' });
+  assert.equal(g.getSession(id2).proxyPassword, 'pxs');
+  assert.equal(g.publicSessions().find((x) => x.id === id2).has_proxyPassword, true);
+  const snap = g.syncSnapshot();
+  const so = snap.sessions[id2];
+  assert.equal(so.password, 'pw');
+  for (const k of ['proxyMode', 'proxy', 'proxyPassword']) assert.ok(!(k in so), `${k} eşitlenmemeli`);
+  for (const k of ['proxy', 'proxyPassword']) assert.ok(!(k in snap.settings.data), `${k} ayarı eşitlenmemeli`);
+  // gelen eşitleme oturumun yerel proxy ayarını korur
+  g.applySync({ ...snap, sessions: { [id2]: { ...so, name: 'p2', mtime: Date.now() + 1000 } } });
+  const after = g.getSession(id2);
+  assert.equal(after.name, 'p2'); assert.equal(after.proxyMode, 'custom'); assert.equal(after.proxyPassword, 'pxs');
+  // yedeğe şifresiz proxy parolası girmez
+  const exp = g.exportData({});
+  assert.ok(!('proxyPassword' in exp.settings));
+  console.log('OK proxy ayarları');
+}

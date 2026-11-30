@@ -38,7 +38,7 @@ public class Store implements SyncCore.Local {
     /** Hesapla eşitlenen ayarlar (masaüstüyle ortak anlamı olanlar). Gerisi (arayüz teması, yazı boyutu…) cihaza özgü. */
     static final String[] SYNC_SETTINGS = {"snippets", "theme", "savePrompted", "confirmClose", "autoReconnect", "cursorBlink"};
     /** Oturumda cihaza özgü alanlar: keyId bu cihazın keys.json'una işaret eder; localDir masaüstünün yerel klasörü */
-    static final String[] LOCAL_SESSION_FIELDS = {"keyId", "localDir"};
+    static final String[] LOCAL_SESSION_FIELDS = {"keyId", "localDir", "proxyMode", "proxy", "proxyPassword"};
 
     final File dir;
     JSONArray sessions;
@@ -143,7 +143,10 @@ public class Store implements SyncCore.Local {
         JSONArray ss = new JSONArray();
         for (int i = 0; i < sessions.length(); i++) ss.put(publicSession(sessions.getJSONObject(i)));
         o.put("sessions", ss);
-        o.put("settings", settings);
+        JSONObject st = new JSONObject(settings.toString());
+        st.put("has_proxyPassword", st.has("proxyPassword"));
+        st.remove("proxyPassword"); // sır WebView'a gitmez
+        o.put("settings", st);
         o.put("keys", publicKeys());
         o.put("knownHosts", known);
         return o;
@@ -254,6 +257,13 @@ public class Store implements SyncCore.Local {
     // ------------------------------------------------------------------ settings
     public synchronized void saveSettings(JSONObject patch) throws JSONException {
         boolean synced = false, snipChanged = false;
+        // Genel proxy parolası (cihaza özgü, eşitlenmez): metin = Keystore ile şifrele, "" = sil, yoksa değişmez
+        if (patch.has("proxyPassword") || patch.has("has_proxyPassword")) {
+            patch = new JSONObject(patch.toString());
+            String pw = patch.optString("proxyPassword", null);
+            patch.remove("proxyPassword"); patch.remove("has_proxyPassword");
+            if (pw != null) { if (pw.isEmpty()) settings.remove("proxyPassword"); else settings.put("proxyPassword", enc(pw)); }
+        }
         JSONObject blob = settingsBlob();
         // Hazır komutlar komut başına eşitlenir (mtime + silme kaydı); ayar bloğunun zamanını değiştirmez
         if (patch.optJSONArray("snippets") != null) {
@@ -406,6 +416,20 @@ public class Store implements SyncCore.Local {
 
     /** Kullanım sayıları gönderilsin mi (bu cihaza özgü; varsayılan açık). Ayrıntı: UsageStats, server/pages/kosullar.html */
     public synchronized boolean usageStats() { return settings.optBoolean("usageStats", true); }
+
+    /** Genel proxy {type, host, port, username, password} ya da null (Ayarlar > Proxy; masaüstündeki settings.proxy ile aynı biçim) */
+    public synchronized JSONObject proxy() {
+        JSONObject p = settings.optJSONObject("proxy");
+        if (p == null) return null;
+        String t = p.optString("type");
+        if (!(t.equals("http") || t.equals("socks5") || t.equals("socks4")) || p.optString("host").isEmpty() || p.optInt("port") <= 0) return null;
+        try {
+            JSONObject o = new JSONObject(p.toString());
+            String pw = dec(settings.opt("proxyPassword"));
+            if (pw != null) o.put("password", pw);
+            return o;
+        } catch (JSONException e) { return null; }
+    }
     public synchronized String language() { return settings.optString("language", "auto"); }
 
     public synchronized void setUsageStats(boolean on) throws JSONException {

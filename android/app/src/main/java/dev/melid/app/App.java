@@ -54,6 +54,7 @@ public class App extends Application implements Host {
         super.onCreate();
         I = this;
         store = new Store(this);
+        try { applyProxy(); } catch (Exception ignored) { }
         usage = new UsageStats(this);
         lock = new AppLock(this);
         core = new SshCore(this);
@@ -122,6 +123,21 @@ public class App extends Application implements Host {
     }
 
     @Override public JSONObject resolveSession(String id) { return store.resolveSession(id); }
+    @Override public JSONObject proxyFor(JSONObject s) { return "none".equals(s.optString("proxyMode")) ? null : store.proxy(); }
+
+    /** Eşitleme ve güncelleme istekleri (HttpURLConnection) genel proxy'den geçsin */
+    public void applyProxy() {
+        JSONObject p = store.proxy();
+        if (p == null) { SyncCore.httpProxy = null; java.net.Authenticator.setDefault(null); return; }
+        java.net.InetSocketAddress addr = java.net.InetSocketAddress.createUnresolved(p.optString("host"), p.optInt("port"));
+        SyncCore.httpProxy = new java.net.Proxy(p.optString("type").equals("http") ? java.net.Proxy.Type.HTTP : java.net.Proxy.Type.SOCKS, addr);
+        final String user = p.optString("username"), pw = p.optString("password");
+        java.net.Authenticator.setDefault(user.isEmpty() ? null : new java.net.Authenticator() {
+            @Override protected java.net.PasswordAuthentication getPasswordAuthentication() {
+                return getRequestorType() == RequestorType.PROXY ? new java.net.PasswordAuthentication(user, pw.toCharArray()) : null;
+            }
+        });
+    }
     @Override public JSONObject getKnownHost(String hp) { return store.getKnownHost(hp); }
     @Override public void putKnownHost(String hp, JSONObject e) { store.putKnownHost(hp, e); }
     @Override public void saveCredentials(String id, JSONObject c) {

@@ -8,6 +8,9 @@ import com.jcraft.jsch.HostKeyRepository;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.Proxy;
+import com.jcraft.jsch.ProxyHTTP;
+import com.jcraft.jsch.ProxySOCKS4;
+import com.jcraft.jsch.ProxySOCKS5;
 import com.jcraft.jsch.Session;
 import com.jcraft.jsch.SocketFactory;
 import com.jcraft.jsch.UIKeyboardInteractive;
@@ -227,12 +230,15 @@ public class SshCore {
             ss.setServerAliveCountMax(3);
         }
         ss.setUserInfo(new Prompter(conn, s, user, hostName, port, saved, creds, pw != null && !pw.isEmpty()));
+        JSONObject px = via == null ? host.proxyFor(s) : null;
         if (via != null) ss.setProxy(new JumpProxy(via, hostName, port));
+        else if (px != null) ss.setProxy(makeProxy(px));
         try {
             ss.connect(20000);
         } catch (JSchException e) {
             if (conn.closing) throw new CancelledException();
             if (creds.cancelled) throw new CancelledException();
+            if (px != null) { Exception pe = proxyError(e, px, hostName, port); if (pe != null) throw pe; }
             throw e;
         }
         if (saved) {
@@ -243,6 +249,45 @@ public class SshCore {
             if (c.length() > 0) host.saveCredentials(s.optString("id"), c);
         }
         return ss;
+    }
+
+    /** {type, host, port, username, password} -> JSch proxy (masaüstündeki src/main/proxy.js'in karşılığı) */
+    static com.jcraft.jsch.Proxy makeProxy(JSONObject p) {
+        String h = p.optString("host"); int port = p.optInt("port");
+        String u = p.optString("username"); String pw = p.optString("password");
+        switch (p.optString("type")) {
+            case "socks5": { ProxySOCKS5 x = new ProxySOCKS5(h, port); if (!u.isEmpty()) x.setUserPasswd(u, pw); return x; }
+            case "socks4": { ProxySOCKS4 x = new ProxySOCKS4(h, port); if (!u.isEmpty()) x.setUserPasswd(u, pw); return x; }
+            default: { ProxyHTTP x = new ProxyHTTP(h, port); if (!u.isEmpty()) x.setUserPasswd(u, pw); return x; }
+        }
+    }
+
+    public static String describeProxy(JSONObject p) {
+        String t = p.optString("type");
+        return (t.equals("socks5") ? "SOCKS5" : t.equals("socks4") ? "SOCKS4" : "HTTP") + " " + p.optString("host") + ":" + p.optInt("port");
+    }
+
+    /** Proxy aşamasındaki JSch hatası -> anlaşılır mesaj; proxy dışı bir hataysa null */
+    static Exception proxyError(Exception e, JSONObject px, String host, int port) {
+        String m = String.valueOf(e.getMessage());
+        if (!m.contains("Proxy")) return null;
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        String where = describeProxy(px);
+        String rm = String.valueOf(root.getMessage());
+        boolean user = !px.optString("username").isEmpty();
+        if (root instanceof java.net.ConnectException || rm.contains("ECONNREFUSED")) return new Exception("Proxy bağlantıyı reddetti: " + where + " (proxy uygulaması açık mı?)");
+        if (root instanceof UnknownHostException) return new Exception("Proxy adı çözülemedi: " + px.optString("host"));
+        if (root instanceof SocketTimeoutException) return new Exception("Proxy'ye ulaşılamadı (zaman aşımı): " + where);
+        if (root instanceof NoRouteToHostException) return new Exception("Proxy'ye ulaşılamadı: " + where + " (" + rm + ")");
+        String low = m.toLowerCase(java.util.Locale.ROOT);
+        if (low.contains("407") || low.contains("authentication required") || low.contains("auth"))
+            return new Exception(user ? "Proxy kullanıcı adı veya parolası yanlış: " + where : "Proxy kimlik doğrulaması istiyor: " + where + " (kullanıcı adı ve parola girin)");
+        if (low.contains("forbidden") || low.contains("403") || low.contains("not allowed"))
+            return new Exception("Proxy " + host + ":" + port + " bağlantısına izin vermiyor (HTTP 403). Proxy CONNECT'i yalnız 443'e açıyor olabilir.");
+        if (low.contains("bad gateway") || low.contains("502") || low.contains("504"))
+            return new Exception("Proxy sunucuya ulaşamadı: " + host + ":" + port);
+        return new Exception("Proxy hatası (" + where + "): " + m.replaceFirst("^Proxy\\w*: ", ""));
     }
 
     static JSONObject pickKey(List<JSONObject> keys, JSONObject s) {

@@ -32,6 +32,8 @@ export async function sessionEditor(app, session) {
     startupCommand: inp('startupCommand', { placeholder: 'örn. sudo -i  veya  cd /srv/app' }),
     remoteDir: inp('remoteDir', { placeholder: 'boşsa ev dizini' }),
     keepalive: inp('keepalive', { placeholder: '30', inputmode: 'numeric' }),
+    proxyMode: h('select.input', null, [['', 'Genel ayarı kullan (Ayarlar > Proxy)'], ['none', 'Proxy kullanma (doğrudan bağlan)']]
+      .map(([v, l]) => h('option', { value: v, selected: (s.proxyMode === 'none' ? 'none' : '') === v }, l))),
     notes: h('textarea.input', { rows: 3 }, s.notes || ''),
   };
   const clearPw = h('input', { type: 'checkbox' });
@@ -76,6 +78,7 @@ export async function sessionEditor(app, session) {
       field('Başlangıç komutu', f.startupCommand),
       field('Uzak başlangıç dizini (dosyalar)', f.remoteDir),
       field('Keepalive (saniye)', f.keepalive),
+      field('Proxy', f.proxyMode, 'Yalnız bu telefonda geçerlidir (eşitlenmez)'),
       field('Notlar', f.notes)),
   ];
   const segs = ['Genel', 'Tüneller', 'Gelişmiş'].map((t, i) => h('button.seg' + (i ? '' : '.on'), {
@@ -112,6 +115,7 @@ export async function sessionEditor(app, session) {
         notes: f.notes.value,
         forwards: fwList,
         temporary: null,
+        proxyMode: f.proxyMode.value || null,
       };
       if (f.password.value) result.password = f.password.value;
       else if (clearPw.checked) result.password = '';
@@ -157,6 +161,59 @@ export async function editForward(fw) {
   });
   if (r === 'delete') return { delete: true };
   return r === 'save' ? { fw: out } : null;
+}
+
+// ---------------------------------------------------------------- proxy
+const PROXY_TYPES = [['none', 'Yok (doğrudan bağlan)'], ['http', 'HTTP proxy (CONNECT)'], ['socks5', 'SOCKS5 proxy'], ['socks4', 'SOCKS4 proxy']];
+function proxySubtitle(st) {
+  const p = st.proxy;
+  if (!p || !['http', 'socks5', 'socks4'].includes(p.type) || !p.host) return 'Kapalı · SSH ve eşitleme doğrudan bağlanır';
+  return `${{ http: 'HTTP', socks5: 'SOCKS5', socks4: 'SOCKS4' }[p.type]} ${p.host}:${p.port}`;
+}
+
+/** Genel proxy (Every Proxy gibi): SSH bağlantıları, hesap eşitlemesi ve güncelleme denetimi. Cihaza özgü. */
+async function proxySheet(app) {
+  const p = app.settings.proxy || {};
+  const hasPw = !!app.settings.has_proxyPassword;
+  const type = h('select.input', null, PROXY_TYPES.map(([v, l]) => h('option', { value: v, selected: (p.type || 'none') === v }, l)));
+  const inp = (v, attrs) => h('input.input', { value: v ?? '', spellcheck: false, autocapitalize: 'off', autocomplete: 'off', ...attrs });
+  const host = inp(p.host, { placeholder: 'örn. 192.168.43.1', inputmode: 'url' });
+  const port = inp(p.port, { placeholder: '8080', inputmode: 'numeric' });
+  const user = inp(p.username, { placeholder: 'gerekmiyorsa boş' });
+  const pass = h('input.input', { type: 'password', autocomplete: 'off', placeholder: hasPw ? '•••••• (kayıtlı — değiştirmek için yazın)' : 'gerekmiyorsa boş' });
+  const clear = h('input', { type: 'checkbox' });
+  const details = h('div', null,
+    h('div.grid-host', null, field('Proxy adresi', host), field('Port', port)),
+    field('Kullanıcı adı', user), field('Parola', pass),
+    hasPw ? h('label.check', null, clear, 'Kayıtlı proxy parolasını sil') : null);
+  const syncVis = () => { details.style.display = type.value === 'none' ? 'none' : ''; };
+  type.onchange = syncVis; syncVis();
+  const err = h('div.form-err');
+  let patch = null;
+  const r = await sheet({
+    title: 'Proxy',
+    sub: 'SSH bağlantıları, hesap eşitlemesi ve güncelleme denetimi bu proxy üzerinden yapılır. Oturum düzenleyicide (Gelişmiş) oturum başına kapatılabilir. Yalnız bu telefonda geçerlidir.',
+    body: h('div', null, field('Proxy türü', type), details, err),
+    buttons: [{ label: 'Vazgeç', value: null }, { label: 'Kaydet', value: 'ok', primary: true }],
+    onButton: (v) => {
+      if (!v) return true;
+      if (type.value === 'none') { patch = { proxy: { type: 'none' } }; return true; }
+      const hst = host.value.trim().replace(/^\[|\]$/g, ''); const prt = Number(port.value);
+      if (!hst) { err.textContent = 'Proxy adresi gerekli'; return false; }
+      if (/\s/.test(hst)) { err.textContent = 'Proxy adresinde boşluk olamaz'; return false; }
+      if (!(prt > 0 && prt < 65536)) { err.textContent = 'Proxy portu 1-65535 arasında olmalı'; return false; }
+      patch = { proxy: { type: type.value, host: hst, port: prt, username: user.value.trim() } };
+      if (pass.value) patch.proxyPassword = pass.value; else if (clear.checked) patch.proxyPassword = '';
+      return true;
+    },
+  });
+  if (r !== 'ok' || !patch) return false;
+  const { proxyPassword, ...pub } = patch;
+  await N.call('saveSettings', { patch });
+  Object.assign(app.settings, pub);
+  if (proxyPassword !== undefined) app.settings.has_proxyPassword = !!proxyPassword;
+  toast(pub.proxy.type === 'none' ? 'Proxy kapatıldı' : 'Proxy kaydedildi', { type: 'ok' });
+  return true;
 }
 
 // ---------------------------------------------------------------- ayarlar
@@ -228,7 +285,8 @@ export function settingsView(app) {
         toggle('eye', 'keepScreenOn', 'Bağlıyken ekranı açık tut', null, false),
         toggle('bolt', 'wakeLock', 'Ekran kapalıyken bağlantıyı canlı tut', 'Kısmi uyanık kalma kilidi + Wi-Fi kilidi (pil tüketimini artırır)', false),
         toggle('save', 'savePrompted', 'Sorulan parolaları kaydet', '"Kaydet" kutusunun varsayılanı', true),
-        toggle('x', 'confirmClose', 'Kapatırken onay iste', null, true)),
+        toggle('x', 'confirmClose', 'Kapatırken onay iste', null, true),
+        row('link', 'Proxy', proxySubtitle(app.settings), icon('chevron', 18), async () => { if (await proxySheet(app)) render(); })),
       h('div.sec-title', null, 'Veriler'),
       h('div.set-card', null,
         row('key', 'SSH anahtarları', `${app.keys.length} anahtar`, icon('chevron', 18), () => app.push(keysView(app))),

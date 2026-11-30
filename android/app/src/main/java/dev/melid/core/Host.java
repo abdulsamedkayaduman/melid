@@ -28,4 +28,10 @@ public interface Host {
 
     /** Kayıtlı SSH anahtarları: {id, name, private, passphrase?} (özel anahtar dahil). */
     List<JSONObject> privateKeys();
+
+    /**
+     * Bu oturumun ilk bağlantısı için proxy: {type: http|socks5|socks4, host, port, username?, password?} ya da null
+     * (doğrudan). Oturumda proxyMode "none" ise null.
+     */
+    default JSONObject proxyFor(JSONObject session) { return null; }
 }

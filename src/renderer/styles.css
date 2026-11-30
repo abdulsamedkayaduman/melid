@@ -82,6 +82,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 .hint.warn, .warn { color: var(--busy); }
+.hint.ok { color: var(--ok, #3fb950); }
 body.resizing-v, body.resizing-v * { cursor: row-resize !important; }
 body.resizing-h, body.resizing-h * { cursor: col-resize !important; }
 body.resizing-v .xterm, body.resizing-h .xterm { pointer-events: none; }

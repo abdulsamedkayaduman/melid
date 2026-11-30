@@ -431,8 +431,24 @@ public final class SyncCore {
         Resp(int status, String body) { this.status = status; this.body = body; }
     }
 
+    /** Eşitleme / güncelleme istekleri için proxy (App.applyProxy ayarlar; null = doğrudan). Yerel ağ adresleri doğrudan gider. */
+    public static volatile java.net.Proxy httpProxy = null;
+
+    public static HttpURLConnection open(String url) throws java.io.IOException {
+        URL u = new URL(url);
+        java.net.Proxy p = httpProxy;
+        if (p == null || isPrivate(u.getHost())) return (HttpURLConnection) u.openConnection();
+        return (HttpURLConnection) u.openConnection(p);
+    }
+
+    static boolean isPrivate(String h) {
+        h = h.toLowerCase(java.util.Locale.ROOT);
+        if (h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home") || h.endsWith(".internal")) return true;
+        return h.equals("localhost") || h.startsWith("127.") || h.startsWith("10.") || h.startsWith("192.168.") || h.matches("172\\.(1[6-9]|2\\d|3[01])\\..*") || !h.contains(".");
+    }
+
     static Resp http(String method, String url, String body, String token, String client, int timeoutMs) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = open(url);
         c.setRequestMethod(method);
         c.setConnectTimeout(Math.min(timeoutMs, 10000));
         c.setReadTimeout(timeoutMs);
