@@ -18,6 +18,7 @@ import dev.melid.core.Forwards;
 import dev.melid.core.Host;
 import dev.melid.core.Sftp;
 import dev.melid.core.SshCore;
+import dev.melid.core.SyncCore;
 
 /**
  * Süreç boyunca yaşayan nesneler: veri deposu ve SSH çekirdeği. Bağlantılar Activity'den bağımsızdır;
