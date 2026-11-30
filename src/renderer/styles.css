@@ -679,3 +679,16 @@ dl.kv.sync-dirs { margin: 0 0 14px; grid-template-columns: 60px 1fr; }
 .rs-item:hover { background: var(--hover); }
 .rs-name { flex: none; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .rs-dir { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+
+/* Ayarlar: sol kategori menüsü + sayfa */
+.settings-layout { display: flex; gap: 18px; min-height: 420px; }
+.settings-nav { display: flex; flex-direction: column; gap: 2px; width: 190px; flex: none; padding-right: 14px; border-right: 1px solid var(--border); }
+.settings-cat { display: flex; align-items: center; gap: 9px; border: 0; background: none; color: var(--text2); padding: 7px 10px; border-radius: 6px; cursor: pointer; text-align: left; font: inherit; }
+.settings-cat:hover { background: var(--bg2); color: var(--text); }
+.settings-cat.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+.settings-pages { flex: 1; min-width: 0; }
+.settings-title { margin: 0 0 12px; font-size: 15px; }
+@media (max-width: 760px) {
+  .settings-layout { flex-direction: column; min-height: 0; }
+  .settings-nav { flex-direction: row; flex-wrap: wrap; width: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 0 0 8px; }
+}

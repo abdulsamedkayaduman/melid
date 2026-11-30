@@ -466,79 +466,101 @@ export async function settingsDialog(settings, ctx = {}) {
   let pxVal = null;
   const fh = settings.focusHide || {};
   const fhChk = (k, label, def = true) => h('label.check', null, (f['fh_' + k] = h('input', { type: 'checkbox', checked: fh[k] === undefined ? def : !!fh[k] })), label);
-  const r = await modal({
-    title: 'Ayarlar',
-    width: 520,
-    body: h('div', null,
+  const sep = () => h('div.settings-sep');
+  const fld = (label, control) => h('label.field', null, h('span', null, label), control);
+  const action = (title, hint, ...btns) => h('div.field-row', null, h('div', null, h('b', null, title), hint ? h('div.hint', null, hint) : null), btns.length > 1 ? h('div.btn-row', null, btns) : btns[0] || null);
+  const sbtn = (ic, label, fn) => h('button.btn.sm', { type: 'button', onclick: () => fn && fn() }, icon(ic, 14), label);
+  // Kategoriler: [kimlik, simge, başlık, içerik]
+  const cats = [
+    ['look', 'palette', 'Görünüm', [
       h('div.field', null, h('span', null, 'Arayüz teması'), h('div.ui-themes', null, uiBtns)),
       h('label.field', null, h('span', { translate: 'no' }, 'Dil / Language'), f.language),
-      h('label.field', null, h('span', null, 'Terminal yazı tipi'), f.fontFamily),
-      h('div.grid2', null,
-        h('label.field', null, h('span', null, 'Yazı boyutu'), f.fontSize),
-        h('label.field', null, h('span', null, 'Geri kaydırma (satır)'), f.scrollback)),
-      h('label.field', null, h('span', null, 'Terminal renk teması'), f.theme),
-      chk('copyOnSelect', 'Seçince kopyala'),
-      h('div.grid2', null,
-        h('label.field', null, h('span', null, 'Terminalde sağ tık'), f.rightClick),
-        h('label.field', null, h('span', null, 'Dosyaya çift tık'), f.fileDblClick)),
-      h('label.field', null, h('span', null, 'Arka plan sekmesinde çıktı akınca'), f.tabActivity),
-      chk('cursorBlink', 'Yanıp sönen imleç'),
-      chk('confirmClose', 'Açık bağlantı varken kapatmadan önce sor'),
-      chk('autoReconnect', 'Bağlantı koparsa otomatik yeniden bağlan'),
-      chk('showStats', 'Durum çubuğunda sunucu kaynaklarını göster (CPU, RAM, disk, ağ)'),
       chk('toolbarLabels', 'Araç çubuğunda düğme yazılarını göster'),
-      chk('showHidden', 'Dosya panelinde gizli dosyaları göster'),
-      h('label.field', null, h('span', null, 'Yerel terminal'), f.localShell),
-      h('label.field', null, h('span', null, 'SFTP yerel başlangıç dizini (tüm oturumlar)'), h('div.row', null, f.localDir, localBrowse)),
-      h('div.hint', { style: { margin: '-4px 0 10px' } }, 'Boşsa ev dizini. Grup için: kenar çubuğunda gruba sağ tık > Yerel başlangıç dizini. Oturumun kendi ayarı önce gelir.'),
-      h('div.field-row', null,
-        h('div', null, h('b', null, 'Aynı anda aktarım'), h('div.hint', null, 'Sekme başına en fazla kaç dosya aktarımı birlikte çalışsın; fazlası sıraya girer.')),
-        h('div', { style: { width: '80px' } }, f.maxTransfers)),
-      h('div.settings-sep'),
-      h('div.field-row', null,
-        h('div', null, h('b', null, 'Proxy'), h('div.hint', null, 'SSH bağlantıları, hesap eşitlemesi ve güncelleme denetimi bu proxy üzerinden yapılır (ör. telefondaki Every Proxy). Oturum düzenleyicide (Gelişmiş) oturum başına değiştirilebilir. Yalnız bu cihazda geçerlidir.'))),
-      px.el, pxErr,
-      h('div.settings-sep'),
-      h('div.field-row', null,
-        h('div', null, h('b', null, 'Oturum kaydı'), h('div.hint', null, 'Terminal çıktısı her oturum için ayrı bir dosyaya yazılır.'))),
-      chk('logEnabled', 'Terminal çıktısını dosyaya kaydet'),
-      chk('logStrip', 'Renk ve kontrol kodlarını temizle (düz metin)'),
-      h('label.field', null, h('span', null, 'Kayıt klasörü'), h('div.row', null, f.logDir, logBrowse)),
-      h('div.settings-sep'),
-      h('div.field-row', null,
-        h('div', null, h('b', null, 'Hazır komutlar'), h('div.hint', null, keyLabel('Sık kullanılan komutlar; Ctrl+Shift+K ile gönderilir.'))),
-        h('button.btn.sm', { type: 'button', onclick: () => ctx.onSnippets && ctx.onSnippets() }, icon('snippet', 14), 'Düzenle…')),
-      h('div.field-row', null,
-        h('div', null, h('b', null, 'SSH anahtarları'), h('div.hint', null, 'Anahtar oluştur, açık anahtarı kopyala veya sunucuya yükle.')),
-        h('button.btn.sm', { type: 'button', onclick: () => ctx.onKeys && ctx.onKeys() }, icon('key', 14), 'Yönet…')),
-      h('div.settings-sep'),
-      h('div.field-row', null,
-        h('div', null, h('b', null, 'Odak modu (Alt+Enter)'), h('div.hint', null, 'Açıkken işaretli parçalar gizlenir; terminal her zaman kalır.'))),
+      chk('showStats', 'Durum çubuğunda sunucu kaynaklarını göster (CPU, RAM, disk, ağ)'),
+      fld('Arka plan sekmesinde çıktı akınca', f.tabActivity),
+      sep(),
+      action('Odak modu (Alt+Enter)', 'Açıkken işaretli parçalar gizlenir; terminal her zaman kalır.'),
       h('div.grid2', null,
         fhChk('toolbar', 'Üst araç çubuğunu gizle'),
         fhChk('sidebar', 'Oturum listesini gizle'),
         fhChk('tabs', 'Sekme çubuğunu gizle'),
         fhChk('status', 'Durum çubuğunu gizle'),
         fhChk('sftp', 'SFTP panelini gizle', false)),
-      h('div.settings-sep'),
+    ]],
+    ['term', 'terminal', 'Terminal', [
+      fld('Terminal yazı tipi', f.fontFamily),
+      h('div.grid2', null, fld('Yazı boyutu', f.fontSize), fld('Geri kaydırma (satır)', f.scrollback)),
+      fld('Terminal renk teması', f.theme),
+      chk('cursorBlink', 'Yanıp sönen imleç'),
+      chk('copyOnSelect', 'Seçince kopyala'),
+      fld('Terminalde sağ tık', f.rightClick),
+      fld('Yerel terminal', f.localShell),
+      sep(),
+      action('Hazır komutlar', keyLabel('Sık kullanılan komutlar; Ctrl+Shift+K ile gönderilir.'), sbtn('snippet', 'Düzenle…', ctx.onSnippets)),
+    ]],
+    ['files', 'folder', 'Dosyalar (SFTP)', [
+      fld('Dosyaya çift tık', f.fileDblClick),
+      chk('showHidden', 'Dosya panelinde gizli dosyaları göster'),
+      fld('SFTP yerel başlangıç dizini (tüm oturumlar)', h('div.row', null, f.localDir, localBrowse)),
+      h('div.hint', { style: { margin: '-4px 0 10px' } }, 'Boşsa ev dizini. Grup için: kenar çubuğunda gruba sağ tık > Yerel başlangıç dizini. Oturumun kendi ayarı önce gelir.'),
       h('div.field-row', null,
-        h('div', null, h('b', null, 'Ana parola'), h('div.hint', null, ctx.masterEnabled ? 'Etkin — kayıtlı parolalar ana parolayla şifreli.' : 'Kapalı — kayıtlı parolalar sistem anahtarlığı/base64 ile saklanıyor.')),
-        h('button.btn.sm', { type: 'button', onclick: () => ctx.onManageMaster && ctx.onManageMaster() }, icon(ctx.masterEnabled ? 'unlock' : 'lock', 14), ctx.masterEnabled ? 'Değiştir / kaldır…' : 'Belirle…')),
-      h('div.field-row', null,
-        h('div', null, h('b', null, 'Güncellemeler'), h('div.hint', null, `Kurulu sürüm: v${ctx.version || '?'}. Yeni sürüm çıkınca bildirim gelir; kurmak size kalır.`)),
-        h('button.btn.sm', { type: 'button', onclick: () => ctx.onCheckUpdate && ctx.onCheckUpdate() }, icon('upgrade', 14), 'Şimdi denetle')),
+        h('div', null, h('b', null, 'Aynı anda aktarım'), h('div.hint', null, 'Sekme başına en fazla kaç dosya aktarımı birlikte çalışsın; fazlası sıraya girer.')),
+        h('div', { style: { width: '80px' } }, f.maxTransfers)),
+    ]],
+    ['conn', 'link', 'Bağlantı', [
+      chk('autoReconnect', 'Bağlantı koparsa otomatik yeniden bağlan'),
+      chk('confirmClose', 'Açık bağlantı varken kapatmadan önce sor'),
+      sep(),
+      action('Proxy', 'SSH bağlantıları, hesap eşitlemesi ve güncelleme denetimi bu proxy üzerinden yapılır (ör. telefondaki Every Proxy). Oturum düzenleyicide (Gelişmiş) oturum başına değiştirilebilir. Yalnız bu cihazda geçerlidir.'),
+      px.el, pxErr,
+      sep(),
+      action('SSH anahtarları', 'Anahtar oluştur, açık anahtarı kopyala veya sunucuya yükle.', sbtn('key', 'Yönet…', ctx.onKeys)),
+    ]],
+    ['log', 'record', 'Oturum kaydı', [
+      action('Oturum kaydı', 'Terminal çıktısı her oturum için ayrı bir dosyaya yazılır.'),
+      chk('logEnabled', 'Terminal çıktısını dosyaya kaydet'),
+      chk('logStrip', 'Renk ve kontrol kodlarını temizle (düz metin)'),
+      fld('Kayıt klasörü', h('div.row', null, f.logDir, logBrowse)),
+    ]],
+    ['sec', 'lock', 'Güvenlik ve yedek', [
+      action('Ana parola', ctx.masterEnabled ? 'Etkin — kayıtlı parolalar ana parolayla şifreli.' : 'Kapalı — kayıtlı parolalar sistem anahtarlığı/base64 ile saklanıyor.',
+        sbtn(ctx.masterEnabled ? 'unlock' : 'lock', ctx.masterEnabled ? 'Değiştir / kaldır…' : 'Belirle…', ctx.onManageMaster)),
+      sep(),
+      action('Yedekleme', 'Oturumları ve ayarları JSON olarak dışa/içe aktar.', sbtn('save', 'Dışa aktar…', ctx.onExport), sbtn('import', 'İçe aktar…', ctx.onImport)),
+    ]],
+    ['upd', 'upgrade', 'Güncelleme ve gizlilik', [
+      action('Güncellemeler', `Kurulu sürüm: v${ctx.version || '?'}. Yeni sürüm çıkınca bildirim gelir; kurmak size kalır.`, sbtn('upgrade', 'Şimdi denetle', ctx.onCheckUpdate)),
       h('label.check', null, (f.autoUpdate = h('input', { type: 'checkbox', checked: settings.autoUpdate !== false })), 'Güncellemeleri kendiliğinden denetle (açılışta ve 6 saatte bir)'),
+      sep(),
       h('label.check', null, (f.usageStats = h('input', { type: 'checkbox', checked: settings.usageStats !== false })), 'Anonim kullanım istatistiklerini gönder'),
       h('div.hint', { style: { margin: '-2px 0 8px 23px' } }, 'Kurulum sayısı, sürüm, platform ve (hesap açıksa) bağlantı / aktarım sayıları. Sunucu adresi, kullanıcı adı, parola ya da içerik gönderilmez. Ayrıntı: melid.abdulsamed.net/kosullar'),
-      h('div.field-row', null,
-        h('div', null, h('b', null, 'Yedekleme'), h('div.hint', null, 'Oturumları ve ayarları JSON olarak dışa/içe aktar.')),
-        h('div.btn-row', null,
-          h('button.btn.sm', { type: 'button', onclick: () => ctx.onExport && ctx.onExport() }, icon('save', 14), 'Dışa aktar…'),
-          h('button.btn.sm', { type: 'button', onclick: () => ctx.onImport && ctx.onImport() }, icon('import', 14), 'İçe aktar…')))),
+    ]],
+  ];
+  let cur = 'look';
+  try { const c = localStorage.getItem('settingsCat'); if (cats.some((x) => x[0] === c)) cur = c; } catch { /* yok */ }
+  const pages = new Map(cats.map(([id, , title, body]) => [id, h('div.settings-page', null, h('h3.settings-title', null, title), ...body)]));
+  const navBtns = new Map();
+  const show = (id) => {
+    cur = id;
+    for (const [k, b] of navBtns) b.classList.toggle('on', k === id);
+    for (const [k, pg] of pages) pg.style.display = k === id ? '' : 'none';
+    try { localStorage.setItem('settingsCat', id); } catch { /* yok */ }
+  };
+  const nav = h('nav.settings-nav', null, cats.map(([id, ic, title]) => {
+    const b = h('button.settings-cat', { type: 'button', onclick: () => show(id) }, icon(ic, 15), h('span', null, title));
+    navBtns.set(id, b);
+    return b;
+  }));
+  show(cur);
+  const r = await modal({
+    title: 'Ayarlar',
+    width: 780,
+    cls: 'settings-modal',
+    body: h('div.settings-layout', null, nav, h('div.settings-pages', null, [...pages.values()])),
     buttons: [{ label: 'Vazgeç', value: null }, { label: 'Kaydet', value: 'ok', primary: true }],
     onButton: (v) => {
       if (v !== 'ok') return true;
-      try { pxVal = px.getValue(); pxErr.textContent = ''; return true; } catch (e) { pxErr.textContent = e.message; pxErr.scrollIntoView({ block: 'center' }); return false; }
+      try { pxVal = px.getValue(); pxErr.textContent = ''; return true; } catch (e) { show('conn'); pxErr.textContent = e.message; pxErr.scrollIntoView({ block: 'center' }); return false; }
     },
   });
   if (r !== 'ok') { applyUiTheme(settings.uiTheme); return null; }
