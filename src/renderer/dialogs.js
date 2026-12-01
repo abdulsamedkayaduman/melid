@@ -435,6 +435,31 @@ export async function localDirDialog({ title, group, value = '', placeholder = '
   return input.value.trim();
 }
 
+/** Açık kaynak lisansları: ci/licenses.js'in ürettiği liste (licenses.js), bileşene tıklayınca lisans metni */
+export async function licensesDialog() {
+  const api = window.api;
+  const list = (await import('./licenses.js')).default;
+  const filter = h('input.input', { placeholder: 'Ara…', spellcheck: false });
+  const rows = list.map((x) => h('details.lic', { dataset: { q: `${x.name} ${x.license}`.toLowerCase() } },
+    h('summary', null, h('b', { translate: 'no' }, x.name), x.version ? h('span.muted.mono', null, ' ' + x.version) : null, h('span.lic-type', { translate: 'no' }, x.license)),
+    x.note ? h('p.hint', null, x.note) : null,
+    x.url ? h('button.link-btn', { type: 'button', translate: 'no', onclick: () => api.openExternal(x.url) }, x.url) : null,
+    h('pre.lic-text', null, x.text)));
+  filter.oninput = () => { const q = filter.value.trim().toLowerCase(); for (const r of rows) r.style.display = !q || r.dataset.q.includes(q) ? '' : 'none'; };
+  const chromium = h('button.btn.sm', { type: 'button', style: { display: 'none' }, onclick: () => api.chromiumLicenses(true) }, 'Chromium lisansları…');
+  api.chromiumLicenses(false).then((ok) => { if (ok) chromium.style.display = ''; }).catch(() => {});
+  await modal({
+    title: 'Açık kaynak lisansları',
+    width: 640,
+    cls: 'lic-modal',
+    body: h('div', null,
+      h('p.hint', { style: { marginTop: 0 } }, `Melid aşağıdaki ${list.length} açık kaynak bileşeni kullanır. Lisans metnini görmek için bileşene tıklayın.`),
+      h('div.row', { style: { gap: '8px', marginBottom: '8px' } }, filter, chromium),
+      h('div.lic-list', null, rows)),
+    buttons: [{ label: 'Kapat', value: null, primary: true }],
+  });
+}
+
 export async function settingsDialog(settings, ctx = {}) {
   const f = {};
   let uiTheme = UI_THEMES[settings.uiTheme] ? settings.uiTheme : 'dark';
@@ -528,12 +553,14 @@ export async function settingsDialog(settings, ctx = {}) {
       sep(),
       action('Yedekleme', 'Oturumları ve ayarları JSON olarak dışa/içe aktar.', sbtn('save', 'Dışa aktar…', ctx.onExport), sbtn('import', 'İçe aktar…', ctx.onImport)),
     ]],
-    ['upd', 'upgrade', 'Güncelleme ve gizlilik', [
+    ['upd', 'upgrade', 'Güncelleme, gizlilik, lisanslar', [
       action('Güncellemeler', `Kurulu sürüm: v${ctx.version || '?'}. Yeni sürüm çıkınca bildirim gelir; kurmak size kalır.`, sbtn('upgrade', 'Şimdi denetle', ctx.onCheckUpdate)),
       h('label.check', null, (f.autoUpdate = h('input', { type: 'checkbox', checked: settings.autoUpdate !== false })), 'Güncellemeleri kendiliğinden denetle (açılışta ve 6 saatte bir)'),
       sep(),
       h('label.check', null, (f.usageStats = h('input', { type: 'checkbox', checked: settings.usageStats !== false })), 'Anonim kullanım istatistiklerini gönder'),
       h('div.hint', { style: { margin: '-2px 0 8px 23px' } }, 'Kurulum sayısı, sürüm, platform ve (hesap açıksa) bağlantı / aktarım sayıları. Sunucu adresi, kullanıcı adı, parola ya da içerik gönderilmez. Ayrıntı: melid.abdulsamed.net/kosullar'),
+      sep(),
+      action('Açık kaynak lisansları', 'Melid MIT lisanslıdır ve açık kaynak bileşenler kullanır.', sbtn('info', 'Göster…', () => licensesDialog())),
     ]],
   ];
   let cur = 'look';

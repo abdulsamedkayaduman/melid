@@ -299,7 +299,8 @@ export function settingsView(app) {
         row('info', 'Melid Android', app.info ? `Sürüm ${app.info.version} · Android ${app.info.android}` : '', null, null),
         row('upload', 'Güncellemeleri denetle', app.update?.newer ? `${app.update.version} kurulabilir` : 'Yeni sürüm çıkınca bildirim gelir', icon('chevron', 18), () => updateSheet(app, { check: true })),
         toggle('refresh', 'autoUpdate', 'Arka planda denetle', 'Açılışta ve 12 saatte bir', true),
-        toggle('info', 'usageStats', 'Anonim kullanım istatistikleri', 'Kurulum sayısı, sürüm ve bağlantı sayıları; içerik gönderilmez', true)),
+        toggle('info', 'usageStats', 'Anonim kullanım istatistikleri', 'Kurulum sayısı, sürüm ve bağlantı sayıları; içerik gönderilmez', true),
+        row('info', 'Açık kaynak lisansları', 'Melid MIT lisanslıdır ve açık kaynak bileşenler kullanır', icon('chevron', 18), async () => app.push(await licensesView(app)))),
       h('div', { style: { height: '40px' } }));
   };
   render();
@@ -494,6 +495,19 @@ async function keyMenu(app, k, render) {
 }
 
 // ---------------------------------------------------------------- bilinen sunucular
+/** Açık kaynak lisansları (ci/licenses.js üretir: www/licenses.js); bileşene dokununca lisans metni açılır */
+async function licensesView(app) {
+  const list = (await import('./licenses.js')).default;
+  const body = h('div.scroll', null,
+    h('p.muted', { style: { margin: '12px 16px 4px', fontSize: '13px' } }, `Melid aşağıdaki ${list.length} açık kaynak bileşeni kullanır. Lisans metnini görmek için dokunun.`),
+    h('div.set-card', { style: { marginTop: '8px' } }, list.map((x) => h('details.lic', null,
+      h('summary', null, h('b', { translate: 'no' }, x.name), x.version ? h('span.muted', null, ' ' + x.version) : null, h('span.lic-type', { translate: 'no' }, x.license)),
+      x.url ? h('a.lic-url', { href: '#', translate: 'no', onclick: (e) => { e.preventDefault(); N.call('openUrl', { url: x.url }); } }, x.url) : null,
+      h('pre.lic-text', null, x.text)))),
+    h('div', { style: { height: '40px' } }));
+  return { el: h('div.view', null, topbar(app, 'Açık kaynak lisansları'), body) };
+}
+
 export function knownHostsView(app) {
   const list = h('div.scroll');
   const render = () => {

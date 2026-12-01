@@ -994,6 +994,13 @@ function registerIpc() {
   h('update:cancel', () => { upd.abort?.abort(); });
   h('update:skip', (version) => { store.saveSettings({ updateSkip: version || null }); return updateState(); });
   h('update:schedule', () => scheduleUpdateChecks());
+  // Electron'un içindeki Chromium / Node.js lisansları: uygulama klasöründeki LICENSES.chromium.html
+  h('app:chromiumLicenses', async (open) => {
+    const dirs = [path.dirname(process.execPath), process.resourcesPath, path.join(process.resourcesPath || '', '..')];
+    const f = dirs.map((d) => path.join(d, 'LICENSES.chromium.html')).find((x) => fs.existsSync(x));
+    if (f && open) await shell.openPath(f);
+    return !!f;
+  });
   h('shell:openExternal', (url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 
   manager.on('status', (id, state, msg) => {

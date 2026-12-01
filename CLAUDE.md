@@ -7,6 +7,9 @@ ekrana eklenen metinlere kendiliğinden uygulanır (`src/renderer/i18n.js`); ter
 metinleri `t()` / `T()` ister. Kullanıcı içeriği gösteren yeni öğeye `translate="no"` ya da i18n.js `NO_TR` sınıfı verin.
 Web sayfaları: `server/pages/*.html` (Türkçe) + `*.en.html`; ikisi birlikte güncellenmeli.
 
+Açık kaynak lisansları sayfası (Ayarlar; Android Ayarlar > Hakkında) `ci/licenses.js` ile üretilen `src/renderer/licenses.js` ve
+`android/.../www/licenses.js`'ten gelir: bağımlılık eklenince/güncellenince `node ci/licenses.js` (`test/licenses.test.js` denetler).
+
 Bekleyen işler için `YAPILACAKLAR.md` (otomatik güncelleme, AUR paketi, electron-updater vb.).
 
 ## Komutlar

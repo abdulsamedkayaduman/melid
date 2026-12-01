@@ -9,6 +9,7 @@ node termlog.test.js
 node sync.test.js
 node conncheck.test.js
 node proxy.test.js
+node licenses.test.js
 node updater.test.js
 DOCKER=${DOCKER:-$(command -v docker || command -v podman)}
 mkdir -p .work

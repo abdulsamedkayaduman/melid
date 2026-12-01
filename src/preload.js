@@ -132,6 +132,7 @@ contextBridge.exposeInMainWorld('api', {
     onProgress: on('update:progress'),
   },
   openExternal: inv('shell:openExternal'),
+  chromiumLicenses: inv('app:chromiumLicenses'),
   pathForFile: (f) => webUtils.getPathForFile(f),
   onUiRequest: on('ui:request'),
   uiRespond: (id, value) => ipcRenderer.send('ui:response', { id, value }),
