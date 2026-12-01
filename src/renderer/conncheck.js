@@ -51,6 +51,16 @@ export async function checkDialog(app, ids, title = 'Bağlantıları denetle') {
   const startBtn = h('button.btn.primary', { type: 'button', onclick: () => (runId ? stop() : start()) }, 'Denetle');
   const pickBad = h('button.btn', { type: 'button', onclick: () => { sel.clear(); for (const [id, r] of res) if (BAD.has(r.state)) sel.add(id); render(); } }, 'Sorunluları seç');
   const delBtn = h('button.btn.danger', { type: 'button', onclick: () => removeSelected() }, 'Seçilenleri sil');
+  // Görünenlerin (etkin süzgeçteki satırların) tümünü seç / bırak; kısmen seçiliyse ara durum
+  const allChk = h('input', { type: 'checkbox', onchange: () => {
+    const rows = visible();
+    if (allChk.checked) for (const id of rows) sel.add(id); else for (const id of rows) sel.delete(id);
+    render();
+  } });
+  const allLabel = h('span');
+  const clearBtn = h('button.link-btn', { type: 'button', onclick: () => { sel.clear(); render(); } }, 'Seçimi temizle');
+  const selHead = h('div.cc-selall', null, h('label.check', { title: 'Shift ile tıklayarak aralık seçilebilir' }, allChk, allLabel), h('span.spacer'), clearBtn);
+  let lastClicked = null; // Shift+tık aralık seçimi için
 
   const counts = () => {
     const c = { all: res.size };
@@ -71,7 +81,17 @@ export async function checkDialog(app, ids, title = 'Bağlantıları denetle') {
     const rows = visible();
     list.replaceChildren(...(rows.length ? rows.map((id) => {
       const s = byId.get(id); const r = res.get(id);
-      const chk = h('input', { type: 'checkbox', checked: sel.has(id), onchange: (e) => { if (e.target.checked) sel.add(id); else sel.delete(id); updBtns(); } });
+      const chk = h('input', { type: 'checkbox', checked: sel.has(id),
+        onclick: (e) => {
+          const on = e.target.checked;
+          const a = rows.indexOf(lastClicked); const b = rows.indexOf(id);
+          if (e.shiftKey && a >= 0 && b >= 0) {
+            for (let i = Math.min(a, b); i <= Math.max(a, b); i++) { if (on) sel.add(rows[i]); else sel.delete(rows[i]); }
+            lastClicked = id; render(); return;
+          }
+          if (on) sel.add(id); else sel.delete(id);
+          lastClicked = id; updBtns();
+        } });
       return h('label.cc-row.s-' + r.state, null, chk,
         h('div.cc-name', null, h('b', null, s.name || s.host), s.group ? h('span.muted', null, s.group) : null),
         h('span.cc-host.mono', null, `${s.username ? s.username + '@' : ''}${s.host}${Number(s.port || 22) !== 22 ? ':' + s.port : ''}`),
@@ -131,6 +151,12 @@ export async function checkDialog(app, ids, title = 'Bağlantıları denetle') {
   };
 
   const updBtns = () => {
+    const rows = visible(); const n = rows.filter((id) => sel.has(id)).length;
+    allChk.checked = rows.length > 0 && n === rows.length;
+    allChk.indeterminate = n > 0 && n < rows.length;
+    allChk.disabled = !rows.length;
+    allLabel.textContent = filter === 'all' ? `Tümünü seç (${rows.length})` : `Bu süzgeçtekilerin tümünü seç (${rows.length})`;
+    clearBtn.style.visibility = sel.size ? '' : 'hidden';
     delBtn.disabled = !sel.size || !!runId;
     delBtn.textContent = sel.size ? `Seçilenleri sil (${sel.size})` : 'Seçilenleri sil';
     pickBad.disabled = ![...res.values()].some((r) => BAD.has(r.state));
@@ -194,7 +220,7 @@ export async function checkDialog(app, ids, title = 'Bağlantıları denetle') {
   const body = h('div.cc', null,
     h('p.hint', null, 'Her oturuma kayıtlı bilgileriyle, hiçbir şey sormadan bağlanmayı dener ve hemen ayrılır (komut çalıştırılmaz). VPN gerekiyorsa önce bağlanın. Aynı anda 6 sunucu denenir.'),
     h('label.check', { title: 'Kapalıyken anahtarı bilinmeyen sunuculara parola gönderilmez' }, acceptNew, 'Yeni sunucuların anahtarlarını kabul et ve kaydet (ilk bağlantıdaki "Kabul et" gibi)'),
-    chips, list,
+    chips, selHead, list,
     h('div.cc-foot', null, pickBad, delBtn, h('span.spacer'),
       h('button.btn', { type: 'button', title: 'Denetimde çalışan sunucularda komut çalıştır', onclick: () => { const ok = [...res].filter(([, r]) => r.state === 'ok').map(([id]) => id); if (!ok.length) { toast('Önce denetleyin: çalışan sunucu yok', 'info'); return; } execDialog(app, ok, 'Çalışan sunucularda komut'); } }, 'Çalışanlarda komut…'),
       startBtn, h('button.btn', { type: 'button', onclick: () => close(null) }, 'Kapat')));

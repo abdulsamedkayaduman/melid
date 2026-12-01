@@ -692,3 +692,6 @@ dl.kv.sync-dirs { margin: 0 0 14px; grid-template-columns: 60px 1fr; }
   .settings-layout { flex-direction: column; min-height: 0; }
   .settings-nav { flex-direction: row; flex-wrap: wrap; width: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 0 0 8px; }
 }
+
+.cc-selall { display: flex; align-items: center; gap: 10px; padding: 2px 10px 6px; font-size: 12px; }
+.cc-selall .check { margin: 0; }
