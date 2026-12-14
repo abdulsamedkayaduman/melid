@@ -7,8 +7,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 W=.work; L=.lib
 mkdir -p $W $L
-M=https://repo1.maven.org/maven2
-get() { [ -f "$L/$2" ] || curl -sfL --retry 5 --retry-all-errors --retry-delay 3 -o "$L/$2" "$M/$1/$2"; }
+get() {
+  [ -f "$L/$2" ] && return 0
+  for M in https://maven-central.storage-download.googleapis.com/maven2 https://repo1.maven.org/maven2; do
+    curl -sSfL -A "Melid-CI/1.0" --retry 3 --retry-delay 2 -o "$L/$2.tmp" "$M/$1/$2" && mv "$L/$2.tmp" "$L/$2" && return 0
+  done
+  rm -f "$L/$2.tmp"
+  return 1
+}
 get com/github/mwiede/jsch/2.28.9 jsch-2.28.9.jar
 get org/bouncycastle/bcprov-jdk18on/1.87 bcprov-jdk18on-1.87.jar
 get org/json/json/20240303 json-20240303.jar
