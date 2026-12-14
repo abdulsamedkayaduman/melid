@@ -369,15 +369,17 @@ table.files.hide-size .c-size, table.files.hide-mtime .c-date, table.files.hide-
 .sb-right, .sb-right span { display: inline-flex; align-items: center; gap: 4px; }
 
 /* welcome */
-.welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; background: radial-gradient(1000px 500px at 50% -10%, color-mix(in srgb, var(--accent) 14%, var(--bg)) 0%, var(--bg) 60%); }
-.w-inner { text-align: center; max-width: 700px; padding: 30px; }
+.welcome { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: auto; container-type: inline-size; background: radial-gradient(1000px 500px at 50% -10%, color-mix(in srgb, var(--accent) 14%, var(--bg)) 0%, var(--bg) 60%); }
+.w-inner { text-align: center; width: 100%; max-width: 760px; padding: 24px 28px; margin: auto; flex: none; }
+.w-inner > p.muted { margin: 0; }
 .w-logo { width: 72px; height: 72px; margin: 0 auto 10px; border-radius: 18px; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 40px color-mix(in srgb, #C2410C 30%, transparent); }
+.w-logo svg { width: 100%; height: 100%; }
 .w-tag { margin: 0 0 6px; color: var(--accent); font-family: var(--mono); font-size: 13px; letter-spacing: .08em; }
 .welcome h1 { font-size: 30px; margin: 8px 0 4px; font-weight: 600; letter-spacing: .3px; }
-.w-recent { display: flex; flex-direction: column; gap: 4px; max-width: 560px; margin: 22px auto 0; text-align: left; }
+.w-recent { display: flex; flex-direction: column; gap: 4px; margin: 18px 0 0; text-align: left; }
 .w-recent:empty { display: none; }
 .w-recent-head { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 0 0 2px 4px; }
-.w-recent-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border2); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; text-align: left; }
+.w-recent-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border2); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; text-align: left; }
 .w-recent-row:hover { border-color: var(--accent2); background: var(--panel2); }
 .w-recent-row > .ic:first-child { color: var(--accent); flex: none; }
 .w-recent-row b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
@@ -385,14 +387,24 @@ table.files.hide-size .c-size, table.files.hide-mtime .c-date, table.files.hide-
 .w-recent-when { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .w-recent-row > .ic:last-child { color: var(--muted); flex: none; }
 .w-recent-row:hover > .ic:last-child { color: var(--accent); }
-.w-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 26px 0; }
-.w-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; text-align: left; border-radius: 10px; border: 1px solid var(--border2); background: var(--panel); cursor: pointer; }
+.w-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 20px 0; }
+.w-card { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 14px; text-align: left; border-radius: 10px; border: 1px solid var(--border2); background: var(--panel); cursor: pointer; }
 .w-card:hover { border-color: var(--accent2); background: var(--panel2); }
-.w-card .ic { color: var(--accent); margin-bottom: 4px; }
+.w-card .ic { color: var(--accent); margin-bottom: 2px; }
 .w-card span { color: var(--muted); font-size: 12px; }
 .w-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 36px; text-align: left; max-width: 560px; margin: 0 auto; }
 .w-key { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 12px; color: var(--text2); font-size: 12px; }
 .w-key kbd { justify-self: end; }
+@container (max-width: 620px) {
+  .w-cards { grid-template-columns: repeat(2, 1fr); }
+  .w-keys { grid-template-columns: 1fr; }
+}
+@media (max-height: 760px) {
+  .w-inner { padding: 18px 24px; }
+  .w-logo { width: 56px; height: 56px; border-radius: 14px; margin-bottom: 6px; }
+  .welcome h1 { font-size: 26px; margin: 4px 0 2px; }
+  .w-tag { margin-bottom: 4px; font-size: 12px; }
+}
 
 /* ---------------- modal */
 .overlay { position: fixed; inset: 0; z-index: 50; background: var(--overlay); display: flex; align-items: center; justify-content: center; animation: fade .12s; }
